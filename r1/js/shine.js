@@ -1,0 +1,27 @@
+// Reflections. (1) Paint, chrome and glass pick up the street: facades, lit windows and lamps slide along the bodywork.
+// (2) On wet nights the scene is rendered again in a mirror plane and smeared across the road.
+import { WET } from './lod.js';
+import * as THREE from 'three';
+export const SH = { uRd: { value: new THREE.Vector2(0, 1) }, uSea: { value: 0 }, uNt: { value: 0 }, uDay: { value: new THREE.Color('#fff') } };
+export function shine(m, k = 1) {
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey; m.customProgramCacheKey = () => key.call(m) + '|shine' + k + old; m.onBeforeCompile = (s, r) => { old?.call(m, s, r); Object.assign(s.uniforms, SH);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWS;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wsp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwsp=instanceMatrix*wsp;\n#endif\nvWS=(modelMatrix*wsp).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWS;uniform vec2 uRd;uniform float uSea,uNt;uniform vec3 uDay;').replace('#include <opaque_fragment>', `{vec3 vv=normalize(vViewPosition),rv=inverseTransformDirection(reflect(-vv,normal),viewMatrix);float la=dot(rv.xz,vec2(-uRd.y,uRd.x)),ds=la>0.?(uSea>1.5?1e4:17.):uSea>.5?1e4:11.,tt=ds/max(abs(la),.02),hy=vWS.y+rv.y*tt,al=dot(vWS.xz,uRd)+dot(rv.xz,uRd)*tt;
+float tp=16.+8.*fract(floor(al/19.)*.37),bb=smoothstep(tp,tp-1.2,hy)*smoothstep(-1.,1.5,hy)*smoothstep(190.,60.,tt);vec2 ce=vec2(al/3.2,hy/3.3),wn=fract(ce);float wi=smoothstep(.2,.28,wn.x)*smoothstep(.8,.72,wn.x)*smoothstep(.22,.3,wn.y)*smoothstep(.76,.68,wn.y),lt=step(.5,fract(sin(dot(floor(ce),vec2(12.9,78.2)))*43758.5)),aa=smoothstep(.12,.45,max(fwidth(al),fwidth(hy))*.3);wi=mix(wi,.32,aa);lt=mix(lt,.5,aa);
+vec3 bc=mix(uDay*mix(vec3(.55,.46,.35),vec3(.07,.075,.08),wi),wi*lt*vec3(1.7,1.15,.62)+vec3(.035,.028,.022),uNt);float fr=clamp((.06+.9*pow(1.-clamp(dot(normal,vv),0.,1.),4.))*${k.toFixed(2)},0.,.9);outgoingLight=mix(outgoingLight,bc,bb*fr);
+float gz=abs(fract(al/27.)-.5)*27.,ly=vWS.y+rv.y*(6.5/max(abs(la),.03));float al2=dot(vWS.xz,uRd)+dot(rv.xz,uRd)*(6.5/max(abs(la),.03));float g2=(fract(al2/27.)-.5)*27.;outgoingLight+=vec3(1.,.74,.42)*uNt*${(k * 1.6).toFixed(2)}*exp(-(g2*g2)*.9-pow(ly-8.6,2.)*.55)*step(0.,rv.y)*(1.-smoothstep(.3,1.2,fwidth(al2)));}
+#include <opaque_fragment>`); };
+  return m;
+}
+export const MIRROR = { uRef: { value: null }, uRefM: { value: new THREE.Matrix4() }, uRefK: { value: 0 } };
+export function makeMirror(renderer, scene, fixed = []) {
+  const bs = new THREE.Sphere(), cut = [], FAR = 190; // whatever is further off is lost in the rain anyway
+  const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true; MIRROR.uRef.value = blank;
+  const rt = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), vc = new THREE.PerspectiveCamera(), n = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), tg = new THREE.Vector3(), cw = new THREE.Vector3(), look = new THREE.Vector3(), rm = new THREE.Matrix4(), pl = new THREE.Plane(), cp = new THREE.Vector4(), q = new THREE.Vector4();
+  vc.layers.enable(WET); return { rt, hide: [], render(cam, y, k) {
+    MIRROR.uRefK.value = k; if (k <= 0) { MIRROR.uRef.value = blank; return; } cam.updateMatrixWorld(); cw.setFromMatrixPosition(cam.matrixWorld); if (cw.y - y < .1) return; const on = new THREE.Vector3(cw.x, y, cw.z); v.subVectors(on, cw).reflect(n).negate().add(on); rm.extractRotation(cam.matrixWorld); look.set(0, 0, -1).applyMatrix4(rm).add(cw); tg.subVectors(on, look).reflect(n).negate().add(on); vc.position.copy(v); vc.up.set(0, 1, 0).applyMatrix4(rm).reflect(n); vc.lookAt(tg); vc.near = cam.near; vc.far = 900; vc.fov = cam.fov; vc.aspect = cam.aspect; vc.updateProjectionMatrix(); vc.updateMatrixWorld();
+    MIRROR.uRefM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vc.projectionMatrix).multiply(vc.matrixWorldInverse);
+    pl.setFromNormalAndCoplanarPoint(n, on).applyMatrix4(vc.matrixWorldInverse); cp.set(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant); const pm = vc.projectionMatrix.elements; q.x = (Math.sign(cp.x) + pm[8]) / pm[0]; q.y = (Math.sign(cp.y) + pm[9]) / pm[5]; q.z = -1; q.w = (1 + pm[10]) / pm[14]; cp.multiplyScalar(2 / cp.dot(q)); pm[2] = cp.x; pm[6] = cp.y; pm[10] = cp.z + 1 - .003; pm[14] = cp.w;
+    MIRROR.uRef.value = blank; MIRROR.uRefK.value = 0; const vis = this.hide.map(o => o.visible); this.hide.forEach(o => o.visible = false); for (const o of fixed) { o.reach = FAR; o.at = [cw.x, cw.y, cw.z]; } scene.traverseVisible(o => { if (!o.isMesh || o.isInstancedMesh || !o.frustumCulled || o.children.length) return; const b = o.geometry.boundingSphere; if (!b) return; bs.copy(b).applyMatrix4(o.matrixWorld); if (bs.center.distanceTo(cw) - bs.radius > FAR) cut.push(o); }); for (const o of cut) o.visible = false; const sa = renderer.shadowMap.autoUpdate, old = renderer.getRenderTarget(); renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, vc); renderer.setRenderTarget(old); renderer.shadowMap.autoUpdate = sa; this.hide.forEach((o, i) => o.visible = vis[i]); for (const o of cut) o.visible = true; cut.length = 0; for (const o of fixed) o.reach = 0; MIRROR.uRef.value = rt.texture; MIRROR.uRefK.value = k;
+  } };
+}

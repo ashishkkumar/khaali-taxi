@@ -1,0 +1,11 @@
+// Rain on the glass: a breath of mist round the edges and beads that gather, grow heavy and run. The middle of the view is always kept clear.
+export function makeMist($, calm) {
+  const box = $('mist'), c = $('beads'), g = c.getContext('2d'), N = 130, B = []; let w = 0, h = 0, t = 0, was = 0, wetness = 0;
+  const seed = b => { for (let i = 0; i < 30; i++) { b.x = Math.random(); b.y = Math.random(); const dx = (b.x - .5) / .4, dy = (b.y - .46) / .43; if (dx * dx + dy * dy > 1) break; } b.r = .6 + Math.random() * 1.6; b.g = .12 + Math.random() * .5; b.max = 2.6 + Math.random() * 3.6; b.v = 0; b.a = 0; return b; };
+  for (let i = 0; i < N; i++) B.push(seed({}));
+  const api = { get on() { return !box.hidden; }, beads: B, update(dt, rain, v, low) { const want = rain > .12 ? Math.min(1, rain * 1.15) : 0; wetness += (want - wetness) * Math.min(1, dt * (want > wetness ? .5 : .3)); const show = wetness > .03; if (box.hidden === show) box.hidden = !show; if (!show) return; t += dt; if (t - was < 1 / 15) return; const d = t - was; was = t; if (Math.abs(+box.style.opacity - wetness) > .01) box.style.opacity = wetness.toFixed(2); if (low) { if (!c.hidden) c.hidden = true; return; } c.hidden = false;
+    const W = Math.round(innerWidth / 2), H = Math.round(innerHeight / 2); if (W !== w || H !== h) { c.width = w = W; c.height = h = H; } g.clearRect(0, 0, w, h); const blow = Math.min(1, Math.abs(v) / 16), S = Math.max(.8, h / 420);
+    for (const b of B) { b.a = Math.min(1, b.a + d * 1.4); b.r += b.g * d; if (b.r > b.max || b.v) { b.v = Math.min(.5, b.v + d * (calm ? .1 : .35)); b.y += b.v * d * (1 - blow * .5); b.x += (b.x - .5) * blow * d * .12; b.r -= d * .25; if (b.y > 1.03 || b.r < .7) { seed(b); b.r = .5; continue; } } const x = b.x * w, y = b.y * h, r = b.r * S; if (b.v > .02) { g.strokeStyle = `rgba(220,232,240,${.13 * b.a})`; g.lineWidth = r * .9; g.beginPath(); g.moveTo(x, y - b.v * 70 * S); g.lineTo(x, y); g.stroke(); }
+      g.fillStyle = `rgba(20,28,36,${.3 * b.a})`; g.beginPath(); g.ellipse(x, y, r, r * 1.2, 0, 0, 7); g.fill(); g.fillStyle = `rgba(225,236,244,${.5 * b.a})`; g.beginPath(); g.ellipse(x, y + r * .45, r * .66, r * .5, 0, 0, 7); g.fill(); g.fillStyle = `rgba(255,255,255,${.75 * b.a})`; g.fillRect(x - r * .4, y - r * .65, Math.max(.7, r * .32), Math.max(.7, r * .32)); } } };
+  return api;
+}
